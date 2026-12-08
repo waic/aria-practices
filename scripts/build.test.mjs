@@ -80,19 +80,33 @@ test('変換したページは外枠の部品を 1 つずつ持ち、本家で�
   assert.deepEqual(problems, []);
 });
 
-test('一覧ページでは h1 → Read This First → お知らせ の順に並ぶ', () => {
+test('一覧ページでは Read This First が h1 の直後、お知らせが main の末尾にある', () => {
   for (const f of ['patterns/index.html', 'practices/index.html']) {
     const html = read(DIST, f);
-    const h1 = html.indexOf('</h1>');
-    const banner = html.indexOf('class="read-this-first"');
-    const notice = html.indexOf('class="ja-status-notice"');
-    assert.ok(h1 > 0 && h1 < banner && banner < notice, `${f}: h1=${h1} banner=${banner} notice=${notice}`);
+    assert.match(html, /<\/h1>\s*(?:<!--[\s\S]*?-->\s*)?<div class="read-this-first"/, f);
+    assert.match(html, /正式版は[\s\S]*?<\/aside>\s*<\/main>/, f);
   }
+});
+
+test('翻訳済みのページは詳細版のお知らせを 1 つ持ち、未翻訳のページは持たない', () => {
+  const problems = [];
+  for (const f of transformedPages()) {
+    const html = read(DIST, f);
+    const expected = /<html[^>]*\blang="ja"/.test(html) ? 1 : 0;
+    const n = count(html, '正式版は');
+    if (n !== expected) problems.push(`${f}: ${n} 個 (期待値 ${expected})`);
+  }
+  assert.deepEqual(problems, []);
+});
+
+test('ホーム以外の翻訳済みのページでは、詳細版のお知らせが main の末尾にある', () => {
+  const html = read(DIST, 'patterns/button/button-pattern.html');
+  assert.match(html, /正式版は[\s\S]*?<\/aside>\s*<\/main>/);
 });
 
 test('ホームではお知らせが main の先頭にある', () => {
   const html = read(DIST, 'index.html');
-  assert.match(html, /<main[^>]*>\s*<aside class="ja-status-notice"/);
+  assert.match(html, /<main[^>]*>\s*<div class="default-grid">\s*<aside class="ja-status-notice"/);
 });
 
 test('目次の各項目が、ページ内の見出しを指している', () => {

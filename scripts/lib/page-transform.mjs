@@ -6,8 +6,9 @@
  *    2. 旧スタイルシートを外し、WAI サイトの CSS を入れる (ホームは homepage.css も)
  *    3. feedback nav を除去する (本家のビルドと同様)
  *    4. Read This First バナーとお知らせを入れる
- *       - 既定は h1 の後に「バナー → お知らせ」の順
- *       - ホーム (rule.homeLayout) はお知らせを <main> の先頭に置く (h1 が青カードの中にあるため)
+ *       - バナーは h1 の後
+ *       - お知らせは翻訳済みのページ (<html lang="ja">) だけ。<main> の末尾に置く
+ *         (ホームだけは <main> の先頭。h1 が青カードの中にあり、最初に目に入れたいため)
  *    5. h2 に id を振り、目次を作る (rule.toc のとき)
  * B. 外枠の組み立て — waic/partials/layout.html に本文を流し込む
  *    (スキップリンク・共通ヘッダー・タブ・目次サイドバー・<main>・トップに戻るボタン)
@@ -104,13 +105,12 @@ function takeReadThisFirst(html, tpl, basePath) {
   };
 }
 
-function insertAfterH1(main, blocks) {
-  if (blocks.length === 0) return main;
+function insertAfterH1(main, block) {
   return replaceOrThrow(
     main,
     /<h1[^>]*>[\s\S]*?<\/h1>/,
-    (h1) => `${h1}\n${blocks.join('\n')}`,
-    'バナー・お知らせの挿入先の h1'
+    (h1) => `${h1}\n${block}`,
+    'Read This First バナーの挿入先の h1'
   );
 }
 
@@ -187,7 +187,7 @@ function mainAttributes(attrs) {
  * @param html 変換対象の HTML
  * @param rule config.transform から引いたルール
  * @param page { source, output, basePath } (source / output は dist 相対パス)
- * @param site { config, partials: { layout, notices, readThisFirst }, routes }
+ * @param site { config, partials: { layout, notice, readThisFirst }, routes }
  */
 export function transformPage(html, { rule, page, site }) {
   const { config, partials, routes } = site;
@@ -212,16 +212,14 @@ export function transformPage(html, { rule, page, site }) {
 
   // A-4
   let { beforeMain, mainAttrs, main, afterMain } = splitMain(body);
-  let notice = null;
-  if (rule.notice) {
-    if (!partials.notices[rule.notice]) throw new Error(`お知らせ "${rule.notice}" が config.notices に無い`);
-    notice = renderTemplate(partials.notices[rule.notice], { BASE: basePath });
+  if (readThisFirst.banner) main = insertAfterH1(main, readThisFirst.banner);
+  if (/<html[^>]*\blang="ja"/.test(head)) {
+    const notice = renderTemplate(partials.notice, { BASE: basePath });
+    main = rule.homeLayout
+      ? // ホームの main は全幅なので、ヘッダーと同じグリッドに入れて左右の端を揃える
+        `\n<div class="default-grid">\n${notice}</div>${main}`
+      : `${main}\n${notice}`;
   }
-  main = insertAfterH1(
-    main,
-    [readThisFirst.banner, rule.homeLayout ? null : notice].filter(Boolean)
-  );
-  if (notice && rule.homeLayout) main = `\n${notice}${main}`;
 
   // A-5
   let toc = '';

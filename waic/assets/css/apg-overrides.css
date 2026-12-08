@@ -87,22 +87,18 @@ h2#sidebar-header {
 .ja-status-notice p {
   margin: 0.5em 0;
 }
-.ja-status-notice ul {
-  margin: 0.25em 0 0 1.5em;
+/* 一覧のカード: 本家の CSS ではカードの高さ (100%) に上の余白 2rem と枠線 2px が足され、
+   最後の行がリストの下にはみ出す。はみ出した分は本家の見た目ではカード下部の余白なので
+   カードは変えず、直後のお知らせと重ならないようリストの下に同じ幅を空ける
+   (本家の ul の padding 指定に勝つよう ul.tiles と書く) */
+ul.tiles {
+  padding-bottom: calc(2rem + 2px);
 }
-.ja-status-notice li {
-  margin: 0.15em 0;
+/* ホームのお知らせ: ヘッダーのタブと同じ列に置く */
+.default-grid > .ja-status-notice {
+  grid-column: 2 / span 8;
 }
-
-/* 日本語版バッジ */
-.ja-badge {
-  display: inline-block;
-  margin-left: 0.5em;
-  padding: 0.05em 0.5em;
-  background: #015a9c;
-  color: #fff;
-  font-size: 0.75rem;
-  font-weight: 600;
-  border-radius: 3px;
-  vertical-align: middle;
+/* main 末尾のお知らせ: 直前の節やコード例の一部に見えないよう間を空ける */
+main > .ja-status-notice:last-child {
+  margin-top: 3em;
 }

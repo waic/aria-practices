@@ -30,13 +30,9 @@ const DIST = join(ROOT, 'dist');
 
 async function loadPartials() {
   const read = (path) => readFile(path, 'utf8');
-  const notices = {};
-  for (const [name, file] of Object.entries(config.notices)) {
-    notices[name] = await read(join(PARTIALS, file));
-  }
   return {
     layout: await read(join(PARTIALS, 'layout.html')),
-    notices,
+    notice: await read(join(PARTIALS, 'ja-status-notice.html')),
     // upstream の実行時描画用テンプレート。ビルド時に h1 の後へ直接埋め込む。
     readThisFirst: await read(join(CONTENT, 'shared/templates/read-this-first.html')),
   };
