@@ -1,3 +1,4 @@
+  <body{{BODY_ATTRS}}>
     <a href="#main" class="button button--skip-link">メインコンテンツへスキップ</a>
 
    <div class="minimal-header-container default-grid">
@@ -30,3 +31,10 @@
           </nav>
         </div>
     </div>
+{{BEFORE_MAIN}}
+    <div class="default-grid with-gap leftcol">
+{{TOC}}    <main{{MAIN_ATTRS}}>{{MAIN}}</main>
+    </div>
+{{AFTER_MAIN}}
+    <a class="button button-backtotop" href="#top"><span>トップに戻る</span></a>
+  </body>

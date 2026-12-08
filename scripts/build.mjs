@@ -2,135 +2,82 @@
 /**
  * WAIC APG 日本語版 静的ビルダー (エントリポイント)
  *
- * 使い方: node scripts/build.mjs
- * 依存: Node.js 20.12+ (fs.cp / readdir recursive / Dirent.parentPath を使用)。npm install 不要。
+ * 使い方: node scripts/build.mjs        (検査: node --test scripts/build.test.mjs)
+ * 依存: Node.js 20.12+ (fs.cp / readdir recursive / Dirent.parentPath / JSON の import 属性)。
+ *       npm install 不要。
  *
- * 動作:
- *   1. dist/ を空にする
- *   2. content/** をそのまま dist/ にコピー (upstream 素材 + 翻訳)
- *   3. waic/overlays/** で dist/ の該当ファイルを上書き (upstream に無い WAIC 独自ファイル用)
- *   4. waic/assets/** を dist/shared/ にマージ
- *   5. waic/config.json の transform にマッチする HTML を変換して書き戻す
- *
- * 変換の内訳:
- *   - 共通処理 (CSS 差し替え / ヘッダー / お知らせ / TOC 等): lib/page-transform.mjs
- *   - apg-home 特有の DOM 変換 (homeLayout: true):            lib/home-layout.mjs
- *   - ルール解決 (完全一致 > glob):                            lib/rules.mjs
+ * content/** を dist/ にコピーし、waic/config.json の transform に合う HTML を
+ * 1 ページずつ変換して書き戻す。1 ページの処理は次のとおり。
+ *   1. ルールを引く (lib/rules.mjs: 完全一致 > glob。null は対象外)
+ *   2. apg-home だけ、素材の構造を本家の DOM に組み直す (lib/home-layout.mjs)
+ *   3. 共通の変換をして、外枠に流し込む (lib/page-transform.mjs)
+ *   4. 書き出す。publishAs があればその場所に置き、元の場所のファイルは消す
  */
-import { readFile, writeFile, cp, readdir, rm, mkdir, rmdir } from 'node:fs/promises';
+import { readFile, writeFile, cp, readdir, rm, mkdir } from 'node:fs/promises';
 import { join, relative, sep, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import config from '../waic/config.json' with { type: 'json' };
 import { compileRules } from './lib/rules.mjs';
 import { transformPage } from './lib/page-transform.mjs';
 import { transformHomeLayout } from './lib/home-layout.mjs';
+import { buildRoutes } from './lib/links.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const CONTENT = join(ROOT, 'content');
-const WAIC = join(ROOT, 'waic');
-const OVERLAYS = join(WAIC, 'overlays');
-const PARTIALS = join(WAIC, 'partials');
-const ASSETS = join(WAIC, 'assets');
+const PARTIALS = join(ROOT, 'waic/partials');
+const ASSETS = join(ROOT, 'waic/assets');
 const DIST = join(ROOT, 'dist');
 
-const config = JSON.parse(await readFile(join(WAIC, 'config.json'), 'utf8'));
-const resolveRule = compileRules(config.transform);
-
-// ---- ステップ 1: dist をクリーン
-await rm(DIST, { recursive: true, force: true });
-await mkdir(DIST, { recursive: true });
-
-// ---- ステップ 2: content/** を dist/ にコピー
-await cp(CONTENT, DIST, { recursive: true });
-
-// ---- ステップ 3: waic/overlays/** で上書き (存在すれば)
-try {
-  await cp(OVERLAYS, DIST, { recursive: true, force: true });
-} catch (e) {
-  if (e.code !== 'ENOENT') throw e;
-}
-
-// ---- ステップ 4: waic/assets/** を dist/shared/ にマージ
-try {
-  await cp(ASSETS, join(DIST, 'shared'), { recursive: true, force: true });
-} catch (e) {
-  if (e.code !== 'ENOENT') throw e;
-}
-
-// ---- ステップ 5: partials を読み込み
-const headerTpl = await readFile(join(PARTIALS, 'header.html'), 'utf8');
-const notices = {};
-for (const [name, file] of Object.entries(config.notices || {})) {
-  notices[name] = await readFile(join(PARTIALS, file), 'utf8');
-}
-// upstream の CSR 用テンプレート。ビルド時に h1 直後へ直接注入する。
-const readThisFirstTpl = await readFile(
-  join(CONTENT, 'shared/templates/read-this-first.html'),
-  'utf8'
-);
-
-// ---- ステップ 6: 対象 HTML を変換
-async function* walkHtml(dir) {
-  for (const entry of await readdir(dir, {
-    withFileTypes: true,
-    recursive: true,
-  })) {
-    if (entry.isFile() && entry.name.endsWith('.html')) {
-      yield join(entry.parentPath, entry.name);
-    }
+async function loadPartials() {
+  const read = (path) => readFile(path, 'utf8');
+  const notices = {};
+  for (const [name, file] of Object.entries(config.notices)) {
+    notices[name] = await read(join(PARTIALS, file));
   }
+  return {
+    layout: await read(join(PARTIALS, 'layout.html')),
+    notices,
+    // upstream の実行時描画用テンプレート。ビルド時に h1 の後へ直接埋め込む。
+    readThisFirst: await read(join(CONTENT, 'shared/templates/read-this-first.html')),
+  };
 }
+
+const resolveRule = compileRules(config.transform);
+const site = { config, partials: await loadPartials(), routes: buildRoutes(config.transform) };
+
+// 準備: dist/ を作り直し、content/ と WAIC の CSS を置く
+await rm(DIST, { recursive: true, force: true });
+await cp(CONTENT, DIST, { recursive: true });
+await cp(ASSETS, join(DIST, 'shared'), { recursive: true });
 
 let transformCount = 0;
-for await (const absPath of walkHtml(DIST)) {
-  const relPath = relative(DIST, absPath);
-  const posixPath = relPath.split(sep).join('/');
-  const rule = resolveRule(posixPath);
-  if (!rule) continue;
+for (const entry of await readdir(DIST, { withFileTypes: true, recursive: true })) {
+  if (!entry.isFile() || !entry.name.endsWith('.html')) continue;
+  const sourceAbs = join(entry.parentPath, entry.name);
+  const source = relative(DIST, sourceAbs).split(sep).join('/');
 
-  // publishAs があるルールは URL パス直下 (例: patterns/index.html) に出力する。
-  // basePath / posixPath (タブ active 判定) は移動先の深さに合わせて計算する。
-  const outputRelPath = rule.publishAs || posixPath;
-  const depth = outputRelPath.split('/').length - 1;
-  const basePath = depth === 0 ? '' : '../'.repeat(depth);
+  // 1.
+  const rule = resolveRule(source);
+  if (!rule) continue;
+  const output = rule.publishAs ?? source;
+  const page = { source, output, basePath: '../'.repeat(output.split('/').length - 1) };
 
   try {
-    let html = await readFile(absPath, 'utf8');
-    if (rule.homeLayout) {
-      html = transformHomeLayout(html);
-    }
-    html = transformPage(html, {
-      rule,
-      basePath,
-      posixPath: outputRelPath,
-      config,
-      headerTpl,
-      notices,
-      readThisFirstTpl,
-    });
-    if (rule.publishAs) {
-      const outAbs = join(DIST, rule.publishAs);
-      if (outAbs !== absPath) {
-        await mkdir(dirname(outAbs), { recursive: true });
-        await writeFile(outAbs, html);
-        await rm(absPath);
-      } else {
-        await writeFile(outAbs, html);
-      }
-    } else {
-      await writeFile(absPath, html);
-    }
-    transformCount++;
+    let html = await readFile(sourceAbs, 'utf8');
+    // 2.
+    if (rule.homeLayout) html = transformHomeLayout(html);
+    // 3.
+    html = transformPage(html, { rule, page, site });
+    // 4.
+    const outputAbs = join(DIST, output);
+    await mkdir(dirname(outputAbs), { recursive: true });
+    await writeFile(outputAbs, html);
+    if (output !== source) await rm(sourceAbs);
   } catch (e) {
-    console.error(`  ✗ ${posixPath}: ${e.message}`);
+    e.message = `${source}: ${e.message}`;
     throw e;
   }
-}
-
-// 空になった旧ディレクトリ (dist/index/) を掃除する。中身が残っている場合は失敗して残す。
-try {
-  await rmdir(join(DIST, 'index'));
-} catch (e) {
-  if (e.code !== 'ENOENT' && e.code !== 'ENOTEMPTY') throw e;
+  transformCount++;
 }
 
 console.log(`build complete: dist/ (${transformCount} files transformed)`);

@@ -21,10 +21,7 @@
     "short": "ja-status-notice-short.html"
   },
   "transform": {
-    "apg-home.html":            { "homeLayout": true,
-                                  "publishAs": "index.html",
-                                  "notice": "full",
-                                  "extraStylesheets": ["https://www.w3.org/WAI/content-assets/wai-aria-practices/homepage.css"] },
+    "apg-home.html":            { "homeLayout": true, "publishAs": "index.html", "notice": "full" },
     "patterns/patterns.html":   { "publishAs": "patterns/index.html", "notice": "short" },
     "practices/practices.html": { "publishAs": "practices/index.html", "notice": "short" },
     "about/about.html":         { "publishAs": "about/index.html", "notice": "short" },

@@ -12,6 +12,10 @@
  * (レイアウト追従が必要になった合図)。
  */
 
+/** ホームだけに追加する本家の CSS */
+export const HOME_STYLESHEET =
+  'https://www.w3.org/WAI/content-assets/wai-aria-practices/homepage.css';
+
 function get(re, src, name) {
   const m = src.match(re);
   if (!m) {
@@ -116,7 +120,7 @@ export function transformHomeLayout(html) {
 
   // --- body を本家レンダリング構造で置換
   const body = `
-    <main id="main" class="standalone-resource__main">
+    <main>
 <div>
     <div class="off-white-section">
       <div class="contained top-contained margin-fix">
